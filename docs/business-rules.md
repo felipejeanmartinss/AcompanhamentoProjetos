@@ -54,3 +54,10 @@ As carteiras são privadas por RLS. Os papéis são consulta, edição e adminis
 - Enquadramento do JPEG é salvo por produto: zoom, deslocamento X/Y, proporção da janela e cor das molduras. Mover o JPEG não muda o vínculo ou a posição dos quadros.
 - Sem cadastro público ou exemplo na aplicação. O banco exige ID habilitado em app_private.authorized_users e sessão autenticada por senha nas carteiras com commercialApp. As políticas e os dados legados são preservados. A lista inicial mantém os três IDs existentes.
 - Novos acessos: o administrador provisiona o usuário no Supabase, autoriza seu ID na tabela privada e compartilha a carteira. Um cadastro Auth isolado não autoriza acesso aos dados comerciais. Não há autorização por user_metadata.
+
+
+## Recuperação de senha
+
+O envio usa Supabase Auth com redirect_to fixo no domínio de produção. O retorno recovery é tratado antes da sessão normal; tokens são retirados da URL e mantidos somente em memória para atualizar a senha do próprio usuário. Não abre carteira nem concede autorização. Depois da troca, exige login por senha e continua validando o ID autorizado. Erros, link incompleto, expirado ou já utilizado oferecem nova solicitação. A mensagem de envio não confirma a existência do e-mail.
+
+Em Supabase Auth → URL Configuration, Site URL deve ser https://acompanhamento-projetos-nu.vercel.app/ e o mesmo endereço deve estar autorizado nos Redirect URLs. Links antigos para localhost não são corrigidos retroativamente; solicitar novo link após atualizar.
