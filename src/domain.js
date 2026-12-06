@@ -79,7 +79,7 @@ export function normalizeUnit(source, premises = DEFAULT_PREMISES) {
 }
 export function aggregateUnits(list) {
   const sold = list.filter(u => u.status === 'sold' && u.group !== 'pending');
-  const stock = list.filter(u => u.status !== 'sold' && u.group !== 'pending');
+  const stock = list.filter(u => u.status !== 'sold' && u.status !== 'permutante' && u.group !== 'permutante' && u.group !== 'pending');
   const sum = (rows, key) => rows.some(u => u[key] === null) ? null : rows.reduce((total, u) => total + (u[key] ?? 0), 0);
   const soldNom=sum(sold,'nominal'),soldVpl=sum(sold,'vpl'),soldBP=sum(sold,'bpNominal'),soldBPVpl=sum(sold,'bpVpl'),stockBP=sum(stock,'stockBP'),stockBPVpl=sum(stock,'stockBPVpl');
   const refNom=soldBP+stockBP,refVpl=soldBPVpl===null||stockBPVpl===null?null:soldBPVpl+stockBPVpl;

@@ -42,3 +42,15 @@ A nova proposta sai do estoque e entra nas vendas. Seu resultado substitui a con
 ## Persistência e segurança
 
 As carteiras são privadas por RLS. Os papéis são consulta, edição e administração. Convites alteram membros da carteira, nunca permissões globais. Uma atualização só é aceita se `updated_at` ainda corresponde ao documento carregado. Não há publicação de imagens ou dados comerciais em mapas públicos nesta versão.
+
+
+## Implantação e acesso
+
+- Configuração mostra andar e final do PEP, com PEP completo no tooltip. A chave canônica da linha é o PEP, restrito ao produto; o vínculo legado é migrado sem inferir pela numeração da unidade.
+- PEP ausente na nova importação permanece no quadro, sinalizado. Nunca reatribuir automaticamente. Um PEP não pode ocupar dois quadros; desfaça o vínculo anterior para mover.
+- Permutante é cinza, integra a legenda e não recebe valores, não participa do estoque comercial nem de propostas. Pode ser criado manualmente sem PEP.
+- Consulta da implantação exibe apenas inteiros (R$, R$/m² e %), com arredondamento visual. A precisão dos cálculos e dos valores persistidos não muda. O detalhe usa R$/m² BP (BP nominal histórico na venda; BP ajustado no estoque).
+- Colunas, coberturas e nomes possuem oito alças de redimensionamento. Geometria usa uma composição de referência de 1000 unidades, escalada proporcionalmente em cada tela.
+- Enquadramento do JPEG é salvo por produto: zoom, deslocamento X/Y, proporção da janela e cor das molduras. Mover o JPEG não muda o vínculo ou a posição dos quadros.
+- Sem cadastro público ou exemplo na aplicação. O banco exige ID habilitado em app_private.authorized_users e sessão autenticada por senha nas carteiras com commercialApp. As políticas e os dados legados são preservados. A lista inicial mantém os três IDs existentes.
+- Novos acessos: o administrador provisiona o usuário no Supabase, autoriza seu ID na tabela privada e compartilha a carteira. Um cadastro Auth isolado não autoriza acesso aos dados comerciais. Não há autorização por user_metadata.

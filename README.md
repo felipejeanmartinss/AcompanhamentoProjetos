@@ -17,13 +17,13 @@ O servidor local usa `http://localhost:4173`. O build gera `dist/`.
 
 ## Começar
 
-1. Entre com seu acesso do Supabase do Acompanhamento. A opção **Criar acesso** poderá exigir confirmação por e-mail, conforme a configuração do projeto.
+1. Entre com o e-mail e a senha de um ID autorizado no Supabase do Acompanhamento. Não há cadastro público nem modo de demonstração.
 2. Em **Bases**, selecione o Resultado Comercial em `.xlsx` ou `.xlsm`, com as abas **Vendas**, **Estoque**, **Auxiliares** e **Premissas**.
 3. Confira as pendências e confirme a substituição da carteira. Duplicidade de PEP no Estoque bloqueia a atualização; registros sem venda ativa conciliada são identificados e excluídos dos totais realizados.
 4. Em **Configurações**, escolha o produto, importe o JPEG e ajuste posições e tamanhos de colunas, coberturas e nomes dos blocos. Cada coluna é independente.
 5. Em **Simulação**, preencha os dados, confira proposta/tabela/BP e impacto no produto. Salve a defesa para reabri-la no Histórico.
 
-**Conhecer exemplo** abre dados sintéticos, sem importar nem sincronizar bases reais.
+Na construção, o quadro exibe o final do PEP e o tooltip mostra o código completo. Selecione Permutante para quadros sem base financeira. Arraste os elementos e suas alças para ajustar posições e tamanhos. O JPEG tem zoom, deslocamento, proporção e cor das molduras, salvos por produto.
 
 ## Dados e permissões
 
@@ -39,7 +39,7 @@ O servidor local usa `http://localhost:4173`. O build gera `dist/`.
 
 `vercel.json` define uma aplicação estática, com `framework: null`, build `npm run build` e saída `dist`. Isso evita a configuração de um framework herdado. A publicação deve usar a raiz deste repositório.
 
-O repositório não contém dados reais, planilhas, credenciais secretas ou arquivos do aplicativo financeiro anterior. As branches `main` e `develop` devem conter esta mesma aplicação inicial.
+O repositório não contém dados reais, planilhas, credenciais secretas ou arquivos do aplicativo financeiro anterior. As branches `main` e `develop` contêm a mesma aplicação.
 
 ## Regras e limites
 

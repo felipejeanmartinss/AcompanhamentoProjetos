@@ -1,4 +1,4 @@
-import {normalizeUnit,multiplyRate,DEFAULT_PREMISES} from './domain.js';
+import {normalizeUnit,multiplyRate,DEFAULT_PREMISES} from '../src/domain.js';
 export function exampleData(){
  const products=[{id:'EX-RIO',name:'Riio by Piero Lissoni',sap:'EX-RIO'},{id:'EX-KRO',name:'Kronos by Tegra',sap:'EX-KRO'},{id:'EX-CLA',name:'Claris Casa & Clube',sap:'EX-CLA'}],units=[];
  for(const [pi,product]of products.entries()){const blocks=pi===0?['MARE','ACQUA','SOLE','BREZZA']:pi===1?['KRONOS']:['AZALEIA','CAMELIA'];for(const [bi,block]of blocks.entries())for(let floor=1;floor<=4;floor++)for(let column=1;column<=2;column++){
