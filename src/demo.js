@@ -1,0 +1,8 @@
+import {normalizeUnit,multiplyRate,DEFAULT_PREMISES} from './domain.js';
+export function exampleData(){
+ const products=[{id:'EX-RIO',name:'Riio by Piero Lissoni',sap:'EX-RIO'},{id:'EX-KRO',name:'Kronos by Tegra',sap:'EX-KRO'},{id:'EX-CLA',name:'Claris Casa & Clube',sap:'EX-CLA'}],units=[];
+ for(const [pi,product]of products.entries()){const blocks=pi===0?['MARE','ACQUA','SOLE','BREZZA']:pi===1?['KRONOS']:['AZALEIA','CAMELIA'];for(const [bi,block]of blocks.entries())for(let floor=1;floor<=4;floor++)for(let column=1;column<=2;column++){
+  const n=units.length,area=120+pi*8+(column-1)*12,tableNominal=(21300+bi*320+floor*180)*area*100,nominal=multiplyRate(tableNominal,870000+n%5*25000),vpl=multiplyRate(nominal,870000+n%3*25000),status=['sold','stock','reserved','sold','stock','contract','sold','off'][n%8],id=String(floor*100+column),pep=product.id+'.'+block+'.'+id;
+  units.push(normalizeUnit({key:pep,pep,id,block,floor,column:String(column).padStart(2,'0'),product:product.id,area,status,group:status==='sold'?'sold':'stock',typology:floor===1&&column===1?'Garden':area>140?'4 quartos':'3 quartos',tableNominal,tableVpl:multiplyRate(tableNominal,910000),fat:pi===0?140000:90000,nominal,vpl,commission:multiplyRate(nominal,45000),commissionRate:45000,prize:0,channel:['Parcerias','Tegra Vendas','HB Brokers','Lopes'][n%4],date:`2026-${String(7+n%5).padStart(2,'0')}-${String(5+n%22).padStart(2,'0')}`,proposalId:'EXEMPLO-'+String(n+1).padStart(4,'0')},DEFAULT_PREMISES));
+ }}return{schemaVersion:1,products,units,cancelledSales:[],premises:{...DEFAULT_PREMISES},issues:[],metadata:{example:true,importedAt:null,inventoryRows:units.length}};
+}

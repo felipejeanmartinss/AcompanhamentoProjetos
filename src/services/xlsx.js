@@ -1,0 +1,34 @@
+const decoder=new TextDecoder('utf-8');
+const LIMITS={file:30*1024*1024,entry:40*1024*1024,total:150*1024*1024,entries:10000,rows:50000,cells:1000000};
+function entity(text){return text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi,(_,name)=>name[0]==='#'?String.fromCodePoint(name[1].toLowerCase()==='x'?parseInt(name.slice(2),16):parseInt(name.slice(1),10)):({amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"}[name]));}
+export function parseXml(xml){
+ if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw new Error('XML com entidades externas não permitido.');
+ const root={name:'root',attrs:{},children:[],text:''},stack=[root];let count=0;
+ const tokens=xml.match(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<(?:(?:"[^"]*")|(?:'[^']*')|[^'">])*>|[^<]+/g)||[];
+ for(const token of tokens){if(token.startsWith('<?')||token.startsWith('<!--'))continue;if(token.startsWith('<![CDATA[')){stack.at(-1).text+=token.slice(9,-3);continue;}if(token.startsWith('</')){const name=token.slice(2,-1).trim().split(':').at(-1);if(stack.length===1||stack.at(-1).name!==name)throw new Error('XML inválido.');stack.pop();continue;}if(token.startsWith('<')){if(++count>LIMITS.cells*5)throw new Error('Arquivo excede o limite de células.');const tag=token.match(/^<([^\s/>]+)/);if(!tag)throw new Error('XML inválido.');const node={name:tag[1].split(':').at(-1),attrs:{},children:[],text:''};for(const m of token.matchAll(/([^\s=<>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g))node.attrs[m[1]]=entity(m[2]??m[3]);stack.at(-1).children.push(node);if(!token.endsWith('/>')){if(stack.length>100)throw new Error('XML excessivamente profundo.');stack.push(node);}}else stack.at(-1).text+=entity(token);}
+ if(stack.length!==1)throw new Error('XML incompleto.');return root;
+}
+const children=(node,name)=>node.children.filter(n=>n.name===name);
+const descendants=(node,name)=>node.children.flatMap(n=>n.name===name?[n]:descendants(n,name));
+const text=node=>node.text+node.children.map(text).join('');
+function crc32(bytes){let crc=-1;for(const byte of bytes){crc^=byte;for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return(crc^-1)>>>0;}
+async function unzipXml(input){
+ const bytes=new Uint8Array(input);if(bytes.length>LIMITS.file)throw new Error('O arquivo deve ter até 30 MB.');const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ let end=-1;for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--)if(view.getUint32(i,true)===0x06054b50){end=i;break;}if(end<0)throw new Error('Selecione um arquivo XLSX válido.');
+ const count=view.getUint16(end+10,true),offset=view.getUint32(end+16,true);if(count>LIMITS.entries||offset>=bytes.length)throw new Error('Estrutura ZIP inválida.');
+ let position=offset,total=0;const entries=new Map();
+ for(let i=0;i<count;i++){if(position+46>bytes.length||view.getUint32(position,true)!==0x02014b50)throw new Error('Estrutura ZIP inválida.');const flags=view.getUint16(position+8,true),method=view.getUint16(position+10,true),crc=view.getUint32(position+16,true),size=view.getUint32(position+20,true),uncompressed=view.getUint32(position+24,true),nameLength=view.getUint16(position+28,true),extra=view.getUint16(position+30,true),comment=view.getUint16(position+32,true),local=view.getUint32(position+42,true),name=decoder.decode(bytes.subarray(position+46,position+46+nameLength));position+=46+nameLength+extra+comment;if(flags&1)throw new Error('Remova a senha do arquivo antes de importar.');if(uncompressed>LIMITS.entry||(total+=uncompressed)>LIMITS.total)throw new Error('Planilha excede o limite de descompactação.');if(name.startsWith('/')||name.split('/').includes('..')||entries.has(name))throw new Error('Caminho ZIP inválido.');entries.set(name,{method,crc,size,uncompressed,local});}
+ const cache=new Map();return async name=>{if(cache.has(name))return cache.get(name);const e=entries.get(name);if(!e)return null;if(e.local+30>bytes.length||view.getUint32(e.local,true)!==0x04034b50)throw new Error('Entrada ZIP inválida.');const start=e.local+30+view.getUint16(e.local+26,true)+view.getUint16(e.local+28,true);if(start+e.size>bytes.length)throw new Error('Arquivo ZIP truncado.');const compressed=bytes.subarray(start,start+e.size);let data;
+  if(e.method===0)data=compressed;else if(e.method===8){let stream;try{stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));}catch{throw new Error('Atualize o Chrome ou Edge para importar XLSX.');}const reader=stream.getReader(),chunks=[];let size=0;while(true){const part=await reader.read();if(part.done)break;size+=part.value.length;if(size>e.uncompressed||size>LIMITS.entry){await reader.cancel();throw new Error('Entrada ZIP ultrapassa o tamanho declarado.');}chunks.push(part.value);}data=new Uint8Array(size);let at=0;for(const chunk of chunks){data.set(chunk,at);at+=chunk.length;}}else throw new Error('Método de compressão não suportado.');if(data.length!==e.uncompressed||crc32(data)!==e.crc)throw new Error('Planilha corrompida (integridade ZIP).');const value=decoder.decode(data);cache.set(name,value);return value;};
+}
+function columnIndex(reference){let value=0;for(const c of reference.match(/^[A-Z]+/i)?.[0]||'A')value=value*26+c.toUpperCase().charCodeAt(0)-64;return value-1;}
+export async function readXlsx(input){
+ const read=await unzipXml(input),book=await read('xl/workbook.xml'),rels=await read('xl/_rels/workbook.xml.rels');if(!book||!rels)throw new Error('Arquivo sem estrutura de pasta de trabalho.');
+ const tree=parseXml(book),relationships=new Map(descendants(parseXml(rels),'Relationship').map(n=>[n.attrs.Id,n.attrs.Target]));
+ const stringsXml=await read('xl/sharedStrings.xml'),strings=stringsXml?descendants(parseXml(stringsXml),'si').map(n=>descendants(n,'t').map(text).join('')):[];const sheets=Object.create(null);let cellCount=0;
+ for(const sheet of descendants(tree,'sheet')){const target=relationships.get(sheet.attrs['r:id']);if(!target)continue;const path=target.startsWith('/')?target.slice(1):'xl/'+target.replace(/^\.\//,'');const xml=await read(path);if(!xml)continue;const rows=[];
+  for(const node of descendants(parseXml(xml),'row')){const index=Number(node.attrs.r||rows.length+1)-1;if(index>=LIMITS.rows)throw new Error('Aba com mais de 50 mil linhas.');const row=[];for(const cell of children(node,'c')){if(++cellCount>LIMITS.cells)throw new Error('Mais de um milhão de células.');const value=children(cell,'v')[0]?.text??'',type=cell.attrs.t;let parsed=type==='s'?strings[Number(value)]??'':type==='inlineStr'?descendants(cell,'t').map(text).join(''):type==='b'?value==='1':type==='e'?value:value!==''&&Number.isFinite(Number(value))?Number(value):value;row[columnIndex(cell.attrs.r||'A')]=parsed;}rows[index]=row;}
+  sheets[sheet.attrs.name]=rows;
+ }
+ const date1904=descendants(tree,'workbookPr')[0]?.attrs.date1904==='1';return{sheets,date1904};
+}

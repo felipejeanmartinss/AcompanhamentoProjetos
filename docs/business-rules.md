@@ -1,136 +1,44 @@
-# Regras de negócio
+# Regras de análise comercial
 
-## Identidade — Sprint 1
+## Unidade e conciliação
 
-- Senhas existem somente no Supabase Auth e nunca são persistidas ou registradas pela aplicação.
-- Cada usuário possui exatamente um perfil com o mesmo UUID de `auth.users`.
-- O perfil nasce na mesma transação do cadastro por trigger do banco.
-- Um usuário autenticado pode ler e editar somente o próprio perfil.
-- Recuperação de senha sempre responde de forma neutra, sem confirmar a existência de uma conta.
-- Redirecionamentos de autenticação são restritos a caminhos internos.
-- A troca de senha encerra todas as sessões e exige novo login.
+O universo de unidades vem do Estoque. O PEP identifica a unidade; SAP identifica o produto. Auxiliares fornece tipologia por PEP. Vendas fornece tabela histórica, proposta, datas, Empresa Venda, gordura e comissão/prêmios.
 
-## Fundação financeira — Sprint 2
+Uma venda ativa precisa estar efetivada/vendida e não estar cancelada ou distratada. Como o `MATCH` do Resultado Comercial, a primeira ocorrência de venda ativa é usada para o PEP; duplicidades no universo atual são explicitadas na auditoria. Vendas de produtos fora do Estoque enviado são informativas e não compõem a carteira importada.
 
-- Cada conta e categoria pertence a exatamente um usuário e só pode ser acessada por ele.
-- Contas são classificadas como Pessoal ou Profissional.
-- Nesta sprint, novas contas podem ser dos tipos conta corrente, poupança, dinheiro ou outra conta. Cartões e investimentos permanecem fora do fluxo de cadastro.
-- O saldo inicial é obrigatório, pode ser positivo, zero ou negativo e possui data de referência obrigatória.
-- Dinheiro é persistido como inteiro em unidades menores; valores de ponto flutuante não são aceitos no domínio.
-- As moedas suportadas inicialmente são BRL, USD e EUR. A moeda preferencial do perfil apenas sugere o valor inicial de novas contas; ela não converte contas existentes.
-- Contas não são excluídas pela interface: podem ser inativadas e reativadas.
-- Categorias separam natureza (Receita ou Despesa) e contexto (Pessoal ou Profissional).
-- Categorias iniciais são criadas automaticamente para cada usuário e partem de uma taxonomia inspirada na orientação AUVP adaptada aos contextos do MeuMoney.
-- A taxonomia inicial é somente uma sugestão: todas as categorias pertencem ao usuário e podem ser editadas, inativadas e reativadas pelo proprietário.
-- A combinação nome, natureza e contexto é única por usuário.
-- O saldo inicial permanece como ponto de partida imutável do cálculo histórico, embora possa ser corrigido pelo usuário na edição da conta.
+PEP duplicado no Estoque é erro bloqueante. Unidade vendida sem venda ativa, divergência de status ou ausência de valor/área ficam pendentes e fora dos indicadores realizados até conciliação. VPL ausente permanece pendente; não é substituído pelo VPL nominal nem por uma tabela histórica diferente.
 
-## Movimentações financeiras — Sprint 3
+## BP e resultado
 
-- Lançamentos são exclusivamente receitas ou despesas. O valor é sempre positivo em unidades menores; o tipo define o sinal no saldo.
-- Categorias de Receita só podem classificar receitas, e categorias de Despesa só podem classificar despesas. A integridade é validada no banco.
-- Somente lançamentos ativos e realizados participam do saldo atual. Lançamentos previstos e inativos permanecem no histórico sem efeito financeiro.
-- Editar conta, tipo, valor, status ou atividade não exige ajustar um saldo persistido: o saldo é recalculado a partir dos registros vigentes.
-- Transferência não é receita nem despesa e não recebe categoria.
-- Origem e destino devem ser contas ativas distintas do mesmo usuário e, nesta sprint, da mesma moeda.
-- Cada transferência possui um registro canônico e exatamente duas movimentações vinculadas: saída na origem e entrada no destino.
-- Criar, editar, inativar ou reativar uma transferência altera os dois lados na mesma transação SQL. Uma falha reverte toda a operação.
-- Transferências previstas ou inativas não afetam o saldo realizado.
-- Lançamentos e transferências não são excluídos fisicamente pela interface.
-- O saldo atual é o saldo inicial, mais receitas realizadas ativas, menos despesas realizadas ativas, mais transferências recebidas realizadas ativas e menos transferências enviadas realizadas ativas.
+Valores monetários são inteiros em centavos. Taxas internas são inteiras em partes por milhão. A referência segue as fórmulas da Base Unificada do Resultado Comercial:
 
-## Cartões de crédito — Sprint 4
+```text
+BP nominal da venda = tabela nominal histórica × (1 − gordura histórica + comissão total histórica − comissão-base)
+BP VPL da venda = BP nominal da venda × tabela VPL histórica / tabela nominal histórica
+Resultado nominal = proposta nominal − BP nominal
+Resultado VPL real = proposta VPL − BP VPL
+Resultado % = resultado / BP correspondente
+```
 
-- Compra de cartão é despesa de consumo e exige categoria de Despesa ativa do mesmo usuário.
-- Compra não altera saldo de conta. A conta só recebe uma saída técnica quando a fatura integral é paga.
-- Valores são positivos e exatos em unidades menores; parcelas nunca possuem valor zero. Eventual resto da divisão fica na última parcela.
-- Compra realizada até o dia de fechamento pertence à competência atual; após esse dia, pertence à seguinte. Dias inexistentes em um mês são limitados ao último dia real.
-- O limite utilizado soma todas as parcelas ativas pendentes ou faturadas, inclusive futuras. O limite disponível é o limite total menos esse valor e pode ficar negativo.
-- Fechamento é idempotente. Uma fatura fechada ou paga impede mudanças estruturais nas compras que a compõem.
-- Pagamento exige conta ativa, do mesmo usuário e na mesma moeda do cartão. A transação técnica é realizada, não possui categoria e não pode ser editada pela interface de movimentações.
-- Estorno de pagamento inativa a transação técnica e devolve fatura e parcelas ao estado fechado/faturado na mesma transação SQL.
-- Cartões e compras não são excluídos fisicamente pela interface.
+A comissão total histórica usa a soma dos percentuais de comissão direta, faturada e prêmios, de acordo com a planilha. Valores efetivos de comissão/prêmio são exibidos como informação, sem descontá-los novamente do resultado.
 
-## Recorrências — feature/recurring-transactions
+Na simulação, comissão total = comissão informada + prêmio / proposta nominal. O BP é refeito com essa comissão. Comissão-base, futura e de formação do estoque vêm de Premissas; os padrões são 4%, 5% e 5%.
 
-- Recorrências representam exclusivamente receitas ou despesas e mantêm valor positivo em unidades menores inteiras.
-- As frequências disponíveis são semanal, mensal e anual. O dia da data inicial é a âncora do calendário; em meses curtos, usa-se o último dia real e a âncora volta a ser aplicada nos meses seguintes.
-- A data final é opcional e inclusiva. Depois da última ocorrência válida, a recorrência é encerrada automaticamente.
-- Toda ocorrência gerada é um lançamento `pending` (Previsto). Nenhuma recorrência cria um lançamento Realizado automaticamente.
-- A geração é idempotente. A combinação entre recorrência e data da ocorrência é única, e chamadas repetidas ou concorrentes não criam duplicidades.
-- A próxima ocorrência indica a primeira data ainda não processada pelo gerador.
-- Suspender impede novas gerações e permite reativação. Encerrar é definitivo e não permite reativação.
-- Editar uma recorrência altera somente gerações futuras. Lançamentos previstos já gerados permanecem como registro histórico.
-- Conta e categoria devem estar ativas e pertencer ao usuário autenticado; a natureza da categoria deve coincidir com a natureza da recorrência.
-- Recorrências e ocorrências não são excluídas fisicamente pela interface.
+O VPL VWeb é proposta VPL / tabela VPL − 1, sem gordura ou ajuste de comissão. Esse indicador é diferente do VPL real ajustado pelo BP.
 
-## Orçamento mensal — Sprint 6
+## Potencial do produto e nova proposta
 
-- Cada orçamento pertence a um usuário, mês de referência, categoria de Despesa e moeda. O contexto Pessoal ou Profissional é o contexto atual da categoria.
-- Valores planejados são inteiros não negativos em unidades monetárias menores. Moedas diferentes nunca são somadas no mesmo comparativo.
-- O realizado de lançamentos em conta considera somente despesas ativas e concluídas, com categoria, no mês da transação.
-- Transferências não são despesas e ficam fora do orçamento. Pagamentos técnicos de fatura também são excluídos para que uma compra no cartão não seja contada duas vezes.
-- O realizado de cartão é reconhecido pela competência de cada parcela. Parcelas de compras canceladas ou parcelas canceladas não participam do cálculo.
-- Uma compra parcelada pode comprometer orçamentos de meses futuros; o pagamento da fatura não altera o realizado de consumo.
-- Disponível é `planejado - realizado` e pode ser negativo. Percentual consumido é `realizado / planejado`; quando o planejado é zero, o percentual não é calculado.
-- Consumo sem orçamento aparece no comparativo com planejado zero, deixando gastos não planejados visíveis.
-- Copiar o mês anterior mantém contexto e moeda, ignora categorias inativas e não sobrescreve linhas que já existem no mês de destino. A operação é idempotente.
-- O cliente não exclui orçamentos fisicamente. Um valor planejado igual a zero representa uma categoria sem verba no mês.
+O potencial reúne as propostas das vendas realizadas e o estoque ao BP ajustado. Estoque ao BP não cria ganho ou perda de preço por si só. A referência total inclui o BP das vendas e do estoque.
 
-## Dashboard financeiro — Sprint 7
+A nova proposta sai do estoque e entra nas vendas. Seu resultado substitui a contribuição anterior da unidade e sua referência também é substituída. A variação do resultado percentual do produto é mostrada em pontos percentuais. Percentuais agregados são sempre razões entre somas; nunca média dos percentuais das unidades.
 
-- Todo indicador consolidado é calculado por mês e moeda. Valores em BRL, USD e EUR nunca são somados entre si e não há conversão cambial implícita.
-- Receita mensal considera apenas receitas ativas e realizadas na data do lançamento.
-- Despesa mensal considera somente consumo ativo e realizado: despesas categorizadas em conta e parcelas de cartão reconhecidas no mês de competência.
-- Transferências e pagamentos técnicos de fatura não compõem receitas, despesas, resultado, orçamento consumido ou distribuição por categoria.
-- Resultado mensal é `receitas realizadas - despesas de consumo`.
-- Orçamento consumido compara todas as despesas de consumo do mês com todo o valor planejado na mesma moeda, incluindo consumo sem orçamento no numerador.
-- Saldo por conta representa a posição atual, derivada do saldo inicial e de movimentações realizadas. Ele não é reconstruído para o encerramento do mês histórico selecionado.
-- A evolução apresenta o mês selecionado e os cinco meses anteriores, preenchendo meses sem movimento com zero.
-- Próximas recorrências exibem apenas modelos ativos, não encerrados e com próxima ocorrência a partir da data atual.
-- Faturas abertas, fechadas ou vencidas permanecem visíveis até o pagamento. Uma fatura aberta ou fechada cuja data de vencimento passou recebe estado visual Vencida.
-- O dashboard é somente leitura; suas consultas respeitam RLS e são limitadas no servidor antes da renderização.
+## Similares e implantação
 
-## Patrimônio líquido — Sprint 8
+- Unidade tipo: mesma coluna do mesmo bloco; depois mesmo bloco e tipologia. Ordenação decrescente por data em cada prioridade, até dez vendas.
+- Garden e cobertura: mesma tipologia e área aproximada (±20%), mais recentes primeiro. A ausência de similares é exibida.
+- Estoque branco e vendidas azuis. A seleção em análise recebe destaque. VPL real em reais ou percentual aparece apenas para vendas efetivas; registros pendentes não recebem um resultado inventado.
+- Colunas mostram andar e valor, sem repetir o número completo da unidade. A identificação da coluna fica na base. Colunas, coberturas e nomes têm posição e tamanho independentes.
 
-- Ativos manuais podem ser imóveis, veículos ou outros bens. Passivos manuais podem ser financiamentos, empréstimos ou outras dívidas.
-- Itens patrimoniais são independentes de contas, lançamentos, transferências, cartões e investimentos. Cadastrar ou avaliar um item não altera saldo nem fluxo de caixa.
-- Cada item pertence a um único usuário e possui nome, natureza, tipo, contexto, moeda, valor atual, data de avaliação, observações e estado.
-- Valores são inteiros não negativos em unidades monetárias menores e limitados ao intervalo inteiro seguro do TypeScript.
-- Patrimônio líquido é `ativos ativos - passivos ativos`, calculado separadamente para BRL, USD e EUR. Não existe conversão cambial implícita.
-- A avaliação inicial é registrada automaticamente. Alterar valor ou data registra uma nova avaliação na mesma transação; corrigir a mesma data atualiza esse ponto sem criar duplicidade.
-- Uma nova avaliação deve usar data igual ou posterior à avaliação atual e não pode estar no futuro.
-- A moeda e a natureza Ativo/Passivo não mudam depois do cadastro, preservando o significado do histórico. O subtipo pode mudar somente dentro da mesma natureza.
-- Arquivar um item é uma operação lógica e o remove do resumo sem apagar seu cadastro ou histórico. Reativar volta a considerá-lo nos cálculos.
-- O histórico é somente leitura para o cliente. A interface não oferece exclusão física de itens nem avaliações.
-- Todos os acessos passam por serviços de servidor, filtros explícitos de proprietário e RLS no PostgreSQL.
+## Persistência e segurança
 
-## Investimentos — Sprint 9
-
-- Classes aceitas: renda fixa, ação, fundo, ETF, fundo imobiliário, previdência e criptomoeda.
-- Posições são atualizadas manualmente; cotações e integrações bancárias não fazem parte do módulo.
-- Dinheiro usa unidades mínimas inteiras; quantidade usa decimal exato com até 12 casas e nunca é calculada com ponto flutuante.
-- Moeda é imutável após o cadastro e posições arquivadas não compõem o patrimônio.
-- Aportes, resgates e rendas são históricos independentes da fotografia atual.
-- A diferença sobre o custo usa somente custo acumulado e valor atual informados.
-- O resultado total só é calculado quando o usuário declara que todos os fluxos desde o início foram registrados.
-- Nenhuma taxa de rentabilidade, anualização ou valorização é inventada quando o histórico não sustenta o cálculo.
-- O patrimônio soma o valor atual das posições ativas como ativos, sempre por usuário e moeda.
-
-## Importação CSV e OFX — Sprint 10
-
-- Upload nunca cria lançamentos diretamente. O fluxo obrigatório é leitura, normalização, prévia, associação, correção e confirmação explícita.
-- CSV aceita separador, cabeçalho, linhas iniciais ignoradas, posição das colunas, formato de data, separador decimal e inversão de sinal configuráveis.
-- OFX exige blocos estruturados `STMTTRN`; data, valor, identificador, nome e memorando são normalizados quando disponíveis.
-- O valor com sinal no staging define a natureza: positivo é Receita e negativo é Despesa. O lançamento final mantém valor positivo inteiro e usa o tipo para definir o efeito financeiro.
-- Conta e categoria devem estar ativas, pertencer ao usuário e ter natureza compatível com a linha.
-- A assinatura SHA-256 usa usuário, conta, data, valor com sinal e descrição normalizada. Ela não substitui as validações de propriedade ou RLS.
-- Duplicidades são detectadas no histórico, em jobs já confirmados e dentro do próprio arquivo. Uma linha duplicada nasce desmarcada e precisa ser corrigida para mudar sua assinatura.
-- A confirmação insere somente linhas válidas e selecionadas, sempre como lançamentos realizados. Qualquer falha reverte todos os lançamentos daquele job.
-- O arquivo original é descartado imediatamente após a leitura em memória. Conteúdo financeiro não pode ser enviado a logs.
-- Staging é apagado ao confirmar ou cancelar. O job preserva apenas metadados e contadores de auditoria.
-- CSV e OFX são limitados a 5 MB e 1.000 movimentações por job no MVP.
-
-## Regras financeiras futuras
-
-Cashback, milhas, cartões adicionais, juros rotativos, parcelamento de fatura, antecipação, conversão monetária, cotações e avaliações automáticas de mercado serão definidos em sprints posteriores.
+As carteiras são privadas por RLS. Os papéis são consulta, edição e administração. Convites alteram membros da carteira, nunca permissões globais. Uma atualização só é aceita se `updated_at` ainda corresponde ao documento carregado. Não há publicação de imagens ou dados comerciais em mapas públicos nesta versão.

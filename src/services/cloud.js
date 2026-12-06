@@ -1,0 +1,23 @@
+import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from '../config.js';
+const SESSION='acompanhamento-auth-v1';let session=null,refreshing=null;
+try{session=JSON.parse(sessionStorage.getItem(SESSION)||'null');}catch{}
+const saveSession=value=>{if(value&&!value.expires_at)value={...value,expires_at:Math.floor(Date.now()/1000)+(value.expires_in||3600)};session=value;if(value)sessionStorage.setItem(SESSION,JSON.stringify(value));else sessionStorage.removeItem(SESSION);};
+async function request(path,{method='GET',body,token,headers={}}={}){
+ const response=await fetch(SUPABASE_URL+path,{method,headers:{apikey:SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});let data;try{data=await response.json();}catch{data=null;}if(!response.ok){const message=data?.msg||data?.message||data?.error_description||'Falha na conexão com a nuvem.';throw Object.assign(new Error(message),{status:response.status});}return data;
+}
+async function accessToken(){if(!session)throw new Error('Entre na aplicação para sincronizar.');if(session.expires_at>Date.now()/1000+60)return session.access_token;if(!refreshing)refreshing=request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:session.refresh_token}}).then(value=>{saveSession(value);return value.access_token;}).catch(error=>{saveSession(null);throw error;}).finally(()=>{refreshing=null;});return refreshing;}
+export function currentUser(){return session?.user??null;}
+export async function signIn(email,password){const value=await request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});saveSession(value);return value.user;}
+export async function signUp(email,password){const value=await request('/auth/v1/signup',{method:'POST',body:{email,password}});if(value.access_token)saveSession(value);return{user:value.user??value,confirmationRequired:!value.access_token};}
+export async function signOut(){try{if(session)await request('/auth/v1/logout?scope=local',{method:'POST',token:await accessToken()});}finally{saveSession(null);}}
+export async function validateSession(){if(!session)return null;try{const user=await request('/auth/v1/user',{token:await accessToken()});saveSession({...session,user});return user;}catch{saveSession(null);return null;}}
+export async function listWorkspaces(){return request('/rest/v1/projects?select=id,name,config,created_by,updated_at&order=created_at.asc',{token:await accessToken()});}
+export async function createWorkspace(name){const user=currentUser();return(await request('/rest/v1/projects',{method:'POST',token:await accessToken(),headers:{Prefer:'return=representation'},body:{name,created_by:user.id,config:{commercialApp:{schemaVersion:1,revision:0}}}}))[0];}
+export async function workspaceRole(workspaceId){const rows=await request('/rest/v1/project_members?select=role&project_id=eq.'+encodeURIComponent(workspaceId)+'&user_id=eq.'+encodeURIComponent(currentUser().id),{token:await accessToken()});return rows?.[0]?.role||'viewer';}
+export async function saveWorkspace(workspace,payload){
+ const config={...(workspace.config||{}),commercialApp:payload};const rows=await request('/rest/v1/projects?id=eq.'+encodeURIComponent(workspace.id)+'&updated_at=eq.'+encodeURIComponent(workspace.updated_at),{method:'PATCH',token:await accessToken(),headers:{Prefer:'return=representation'},body:{config}});if(!rows?.length)throw new Error('Os dados foram alterados por outra pessoa. Recarregue a carteira antes de salvar.');return rows[0];
+}
+export async function inviteExistingUser(workspaceId,email,role='viewer'){
+ if(!['admin','editor','viewer'].includes(role))throw new Error('Perfil inválido.');
+ const users=await request('/rest/v1/profiles?select=id&email=eq.'+encodeURIComponent(email.trim().toLowerCase()),{token:await accessToken()});if(!users?.length)throw new Error('A pessoa precisa criar o acesso primeiro com este e-mail.');return request('/rest/v1/project_members?on_conflict=project_id,user_id',{method:'POST',token:await accessToken(),headers:{Prefer:'resolution=merge-duplicates'},body:{project_id:workspaceId,user_id:users[0].id,role}});
+}

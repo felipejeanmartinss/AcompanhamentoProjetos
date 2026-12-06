@@ -1,2 +1,0 @@
--- A Sprint 1 não cria usuários ou dados financeiros fictícios.
--- Cadastre usuários pelo Supabase Auth para validar o trigger de profiles.

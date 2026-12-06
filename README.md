@@ -1,70 +1,50 @@
-# MeuMoney
+# Acompanhamento de Projetos
 
-Progressive Web App de gestão financeira pessoal. A feature atual acrescenta
-importação assistida de CSV e OFX com staging, correção, duplicidades e
-confirmação atômica.
+Aplicação interna de análise dos resultados comerciais de empreendimentos e simulação de novas propostas. A interface segue o mockup aprovado: Carteira, Resumo, Disponibilidade, Histórico, Simulação, Bases e Configurações.
 
-## Stack
+## Executar e validar
 
-- Next.js 16, React 19, App Router e TypeScript estrito;
-- Tailwind CSS 4;
-- Supabase Auth, PostgreSQL, migrations e Row Level Security;
-- PWA, Vitest e ESLint;
-- Vercel e GitHub.
+Requer Node.js 22 ou superior, Chrome ou Edge atualizado. Não há dependências npm de execução nem leitura de Excel por CDN.
 
-## Executar localmente
-
-1. Copie `.env.example` para `.env.local` e informe a URL e a chave publicável do Supabase.
-2. Instale as dependências com `npm.cmd install` no PowerShell.
-3. Aplique as migrations com `npx.cmd supabase db reset` (ambiente local) ou pelo fluxo de deploy do Supabase.
-4. Inicie com `npm.cmd run dev`.
-5. Abra `http://localhost:3000` — não use a extensão Live Server, pois a aplicação precisa do servidor Next.js.
-
-Configure no Supabase Auth as URLs permitidas `http://localhost:3000/**` e as URLs equivalentes da Vercel. Consulte [docs/local-setup.md](docs/local-setup.md).
-
-## Patrimônio líquido
-
-- imóveis, veículos, outros bens, financiamentos, empréstimos e outras dívidas;
-- histórico automático de avaliações;
-- resumo de ativos, passivos e patrimônio líquido por BRL, USD e EUR;
-- arquivamento lógico e isolamento por usuário com RLS;
-- valores inteiros e serviços exclusivos do servidor;
-- tabelas patrimoniais independentes de contas e movimentações.
-
-Conversão cambial, investimentos com cotação, depreciação automática e integração de bens com contas permanecem fora desta entrega.
-
-## Investimentos
-
-- renda fixa, ações, fundos, ETFs, fundos imobiliários, previdência e criptomoedas;
-- instituição, ativo, quantidade decimal exata, custo acumulado e valor atual;
-- fotografias históricas da posição e fluxos separados de aporte, resgate e renda;
-- resultado total somente quando o histórico for declarado completo;
-- valor atual integrado ao patrimônio, sem misturar moedas;
-- RLS, arquivamento lógico e serviços exclusivos do servidor.
-
-Cotações automáticas, integração bancária, conversão cambial e cálculo de
-rentabilidade sem histórico suficiente permanecem fora da Sprint 9.
-
-## Importação de arquivos
-
-- CSV configurável e OFX estruturado;
-- arquivo original lido em memória e descartado antes da criação do job;
-- prévia com associação de conta e categoria, correção e linhas ignoradas;
-- assinatura estável e duplicidades verificadas antes da confirmação;
-- confirmação atômica e staging apagado ao concluir ou cancelar;
-- fixtures anônimas e testes de datas, valores, duplicidades e rollback.
-
-XLS, PDF, OCR, categorização automática e layouts salvos por banco permanecem
-fora da Sprint 10. Consulte [docs/file-imports.md](docs/file-imports.md).
-
-## Qualidade
-
-```bash
-npm.cmd run check
+```sh
+npm run dev
+npm run check
+npm test
+npm run build
 ```
 
-## Branches
+O servidor local usa `http://localhost:4173`. O build gera `dist/`.
 
-- `main`: releases estáveis;
-- `develop`: integração da próxima versão;
-- `feature/*`: trabalho isolado com merge para `develop`.
+## Começar
+
+1. Entre com seu acesso do Supabase do Acompanhamento. A opção **Criar acesso** poderá exigir confirmação por e-mail, conforme a configuração do projeto.
+2. Em **Bases**, selecione o Resultado Comercial em `.xlsx` ou `.xlsm`, com as abas **Vendas**, **Estoque**, **Auxiliares** e **Premissas**.
+3. Confira as pendências e confirme a substituição da carteira. Duplicidade de PEP no Estoque bloqueia a atualização; registros sem venda ativa conciliada são identificados e excluídos dos totais realizados.
+4. Em **Configurações**, escolha o produto, importe o JPEG e ajuste posições e tamanhos de colunas, coberturas e nomes dos blocos. Cada coluna é independente.
+5. Em **Simulação**, preencha os dados, confira proposta/tabela/BP e impacto no produto. Salve a defesa para reabri-la no Histórico.
+
+**Conhecer exemplo** abre dados sintéticos, sem importar nem sincronizar bases reais.
+
+## Dados e permissões
+
+- O banco utilizado é exclusivamente o Supabase do Acompanhamento (`wzdfiofvnfxuohhsypqg`).
+- Usuários e projetos anteriores são preservados. A nova aplicação utiliza `projects.config.commercialApp`; não apaga nem altera os dados anteriores fora dessa chave.
+- Uma nova carteira cria um registro próprio e utiliza os membros e as políticas RLS já existentes. Administradores podem compartilhar a carteira com pessoas que já possuem acesso cadastrado.
+- Somente a chave **publishable** está no cliente. Não há chave secreta ou `service_role` no código.
+- Tokens ficam na sessão do navegador. A senha não é persistida. Atualizações usam controle de concorrência por `updated_at`; uma alteração simultânea exige recarregar antes de sobrescrever.
+- Um checkpoint local em IndexedDB é feito antes da sincronização. Falhas de sincronização são informadas; a interface não afirma que a nuvem foi atualizada quando a gravação falha.
+- A versão inicial armazena imagens e composição no documento privado da carteira. Use JPEGs moderados; o envio redimensiona para até 1920 pixels de largura.
+
+## Vercel
+
+`vercel.json` define uma aplicação estática, com `framework: null`, build `npm run build` e saída `dist`. Isso evita a configuração de um framework herdado. A publicação deve usar a raiz deste repositório.
+
+O repositório não contém dados reais, planilhas, credenciais secretas ou arquivos do aplicativo financeiro anterior. As branches `main` e `develop` devem conter esta mesma aplicação inicial.
+
+## Regras e limites
+
+Consulte [docs/business-rules.md](docs/business-rules.md). Valores são calculados em centavos inteiros e percentuais internos em partes por milhão. O resultado é uma análise comercial; a aplicação não emite aprovação automática.
+
+O leitor nativo aceita XLSX/XLSM sem senha, até 30 MB, e não executa macros nem fórmulas. São usadas as abas brutas; Base Unificada, Painel e Resumo são calculados pela aplicação. Não é necessário enviar essas abas separadamente. Arquivos XLS antigos devem ser salvos como XLSX.
+
+Pendências de VPL permanecem explícitas. O arredondamento por unidade pode produzir alguns centavos de diferença em relação à soma de fórmulas do Excel com mais casas decimais.
